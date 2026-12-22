@@ -45,6 +45,9 @@ bot.onText(/\/start/, (msg) => {
 bot.onText(/\/tour(?:\s+(.+))?/, (msg, match) => {
     const chatId = msg.chat.id;
     const userId = msg.from.id;
+    if (userId !== 8988818322) {
+        return bot.sendMessage(chatId, "الأمر ده خاص بصاحب البوت بس.");
+    }
 
     const tournament = {
         name: match[1] || 'بطولة بلانا',
@@ -67,6 +70,9 @@ bot.onText(/\/tour(?:\s+(.+))?/, (msg, match) => {
 bot.onText(/\/join/, (msg) => {
     const chatId = msg.chat.id;
     const userId = msg.from.id;
+    if (userId !== 8988818322) {
+        return bot.sendMessage(chatId, "الأمر ده خاص بصاحب البوت بس.");
+    }
     const name = msg.from.first_name || 'لاعب';
 
     const tournament = tournaments[chatId];
@@ -91,6 +97,9 @@ bot.onText(/\/join/, (msg) => {
 bot.onText(/\/leave/, (msg) => {
     const chatId = msg.chat.id;
     const userId = msg.from.id;
+    if (userId !== 8988818322) {
+        return bot.sendMessage(chatId, "الأمر ده خاص بصاحب البوت بس.");
+    }
     const tournament = tournaments[chatId];
 
     if (!tournament) {
@@ -137,6 +146,9 @@ bot.onText(/\/players/, (msg) => {
 bot.onText(/\/draw/, (msg) => {
     const chatId = msg.chat.id;
     const userId = msg.from.id;
+    if (userId !== 8988818322) {
+        return bot.sendMessage(chatId, "الأمر ده خاص بصاحب البوت بس.");
+    }
     const tournament = tournaments[chatId];
 
     if (!tournament) {
