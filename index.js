@@ -1,3 +1,4 @@
+
 const TelegramBot = require('node-telegram-bot-api');
 
 const TOKEN = process.env.BOT_TOKEN;
@@ -9,7 +10,7 @@ const bot = new TelegramBot(TOKEN, { polling: true });
 const tournaments = {};
 
 function getTournament(chatId) {
-    return tournaments[chatId];
+    return tournaments[chatId] || null;
 }
 
 function isOwner(t, userId) {
@@ -18,13 +19,13 @@ function isOwner(t, userId) {
 
 function findTeam(t, name) {
     return t.teams.find(
-        x => x.name.toLowerCase() === name.trim().toLowerCase()
+        team => team.name.toLowerCase() === name.trim().toLowerCase()
     );
 }
 
 function playerTeam(t, userId) {
-    return t.teams.find(
-        x => x.players.some(p => p.id === userId)
+    return t.teams.find(team =>
+        team.players.some(player => player.id === userId)
     );
 }
 
@@ -34,7 +35,7 @@ function teamName(t, id) {
 }
 
 function createSchedule(teams) {
-    let list = [...teams];
+    const list = [...teams];
     if (list.length % 2) list.push(null);
 
     const matches = [];
@@ -88,7 +89,6 @@ function standings(t) {
 
         a.played++;
         b.played++;
-
         a.gf += m.homeScore;
         a.ga += m.awayScore;
         b.gf += m.awayScore;
@@ -123,7 +123,7 @@ bot.onText(/^\/start$/, msg => {
         msg.chat.id,
         'يا هلا والله بيك ❤️🌸\n' +
         'أنا بلانا، صاحبتك الرقمية ومديرة البطولات.\n' +
-        'جاهزة أنظم ليكم المنافسة، لكن اللعب عليكم إنتو 😂\n\n' +
+        'أنا جاهزة أنظم ليكم المنافسة 😂\n\n' +
         'اكتبي /menu عشان تشوفي أوامري.'
     );
 });
@@ -133,33 +133,30 @@ bot.onText(/^\/menu$/, msg => {
     bot.sendMessage(
         msg.chat.id,
         '🏆 قائمة أوامر بلانا:\n\n' +
-        'إنشاء بطولة:\n/tour اسم البطولة\n\n' +
-        'إنشاء فريق:\n/team اسم الفريق\n\n' +
-        'الانضمام لفريق:\n/join اسم الفريق\n\n' +
-        'مغادرة الفريق:\n/leave\n\n' +
-        'عرض الفرق:\n/teams\n' +
-        'عرض اللاعبين:\n/players\n\n' +
-        'إنشاء جدول الدوري:\n/schedule\n' +
-        'عرض المباريات:\n/matches\n' +
-        'تسجيل نتيجة:\n/result رقم_المباراة أهداف_الفريق_الأول أهداف_الفريق_الثاني\n' +
-        'جدول النقاط:\n/table\n' +
-        'تصفير البطولة:\n/reset\n\n' +
-        'الفريق يتكون من 5 لاعبين.\n' +
-        'الفوز 3 نقاط، التعادل نقطة، والخسارة صفر ❤️'
+        '/tour اسم البطولة - إنشاء بطولة\n' +
+        '/team اسم الفريق - إنشاء فريق\n' +
+        '/join اسم الفريق - الانضمام لفريق\n' +
+        '/leave - مغادرة الفريق\n' +
+        '/teams - عرض الفرق\n' +
+        '/players - عرض اللاعبين\n' +
+        '/schedule - إنشاء جدول الدوري\n' +
+        '/matches - عرض المباريات\n' +
+        '/result رقم المباراة أهداف1 أهداف2 - تسجيل نتيجة\n' +
+        '/table - ترتيب الفرق\n' +
+        '/reset - تصفير البطولة\n\n' +
+        'كل فريق 5 لاعبين ❤️'
     );
 });
 
-// إنشاء بطولة - لصاحب البوت فقط
+// إنشاء بطولة
 bot.onText(/^\/tour(?:\s+(.+))?$/, (msg, match) => {
-    const chatId = msg.chat.id;
-
     if (msg.from.id !== OWNER_ID) {
-        return bot.sendMessage(chatId, 'يا زول الأمر ده خاص بصاحبة بلانا قصدي صاحب بلانا 😂');
+        return bot.sendMessage(msg.chat.id, 'الأمر ده خاص بصاحب بلانا 😂');
     }
 
     const name = match[1] || 'بطولة بلانا';
 
-    tournaments[chatId] = {
+    tournaments[msg.chat.id] = {
         name,
         owner: msg.from.id,
         teams: [],
@@ -168,11 +165,8 @@ bot.onText(/^\/tour(?:\s+(.+))?$/, (msg, match) => {
     };
 
     bot.sendMessage(
-        chatId,
-        `🔥 يا سلام! أنشأت ${name}\n\n` +
-        'كل فريق لازم يكون من 5 لاعبين.\n' +
-        'ابدأوا بإنشاء الفرق بالأمر:\n' +
-        '/team اسم الفريق'
+        msg.chat.id,
+        `🔥 تم إنشاء ${name}!\nابدأوا بإنشاء الفرق بالأمر:\n/team اسم الفريق`
     );
 });
 
@@ -180,27 +174,16 @@ bot.onText(/^\/tour(?:\s+(.+))?$/, (msg, match) => {
 bot.onText(/^\/team(?:\s+(.+))?$/, (msg, match) => {
     const chatId = msg.chat.id;
     const t = getTournament(chatId);
-
-    if (!t) {
-        return bot.sendMessage(chatId, 'ما في بطولة شغالة هسي. خلي صاحب البطولة يبدأ 😂');
-    }
-
-    if (t.started) {
-        return bot.sendMessage(chatId, 'التسجيل قفل يا أبطال، الجدول اتعمل!');
-    }
-
     const name = match[1];
 
-    if (!name) {
-        return bot.sendMessage(chatId, 'اكتبي اسم الفريق بعد /team يا كابتن.');
-    }
-
+    if (!t) return bot.sendMessage(chatId, 'ما في بطولة. خلي صاحب بلانا يكتب /tour 😂');
+    if (t.started) return bot.sendMessage(chatId, 'التسجيل قفل!');
+    if (!name) return bot.sendMessage(chatId, 'اكتب اسم الفريق بعد /team');
     if (playerTeam(t, msg.from.id)) {
-        return bot.sendMessage(chatId, 'إنت مسجل في فريق بالفعل، ما حتلعبي بفريقين 😂');
+        return bot.sendMessage(chatId, 'إنت مسجل في فريق بالفعل 😂');
     }
-
     if (findTeam(t, name)) {
-        return bot.sendMessage(chatId, 'اسم الفريق ده موجود، اختاروا اسم تاني.');
+        return bot.sendMessage(chatId, 'اسم الفريق ده موجود.');
     }
 
     const team = {
@@ -219,10 +202,7 @@ bot.onText(/^\/team(?:\s+(.+))?$/, (msg, match) => {
 
     bot.sendMessage(
         chatId,
-        `🎉 مبروك إنشاء فريق ${team.name}!\n` +
-        'إنت بقيت القائد وأول لاعب.\n' +
-        'باقي ليك 4 لاعبين.\n\n' +
-        '📸 أرسل صورة فريقكم هنا عشان أعتمدها شعار رسمي.'
+        `🎉 تم إنشاء فريق ${team.name}!\nإنت القائد وأول لاعب.\nباقي 4 لاعبين.\n\nأرسل صورة الفريق هنا عشان أعتمدها شعار رسمي 📸`
     );
 });
 
@@ -230,31 +210,19 @@ bot.onText(/^\/team(?:\s+(.+))?$/, (msg, match) => {
 bot.onText(/^\/join(?:\s+(.+))?$/, (msg, match) => {
     const chatId = msg.chat.id;
     const t = getTournament(chatId);
-
-    if (!t) return bot.sendMessage(chatId, 'ما في بطولة حالياً يا بطل.');
-
-    if (t.started) {
-        return bot.sendMessage(chatId, 'التسجيل انتهى، فاتك القطار 😂');
-    }
-
     const name = match[1];
 
-    if (!name) {
-        return bot.sendMessage(chatId, 'اكتب اسم الفريق: /join اسم الفريق');
-    }
-
+    if (!t) return bot.sendMessage(chatId, 'ما في بطولة حالياً.');
+    if (t.started) return bot.sendMessage(chatId, 'التسجيل انتهى 😂');
+    if (!name) return bot.sendMessage(chatId, 'اكتب /join اسم الفريق');
     if (playerTeam(t, msg.from.id)) {
         return bot.sendMessage(chatId, 'إنت مسجل في فريق بالفعل.');
     }
 
     const team = findTeam(t, name);
-
-    if (!team) {
-        return bot.sendMessage(chatId, 'ما لقيت الفريق ده. شوفي /teams.');
-    }
-
+    if (!team) return bot.sendMessage(chatId, 'ما لقيت الفريق ده. استخدم /teams');
     if (team.players.length >= 5) {
-        return bot.sendMessage(chatId, 'الفريق اكتمل بخمسة لاعبين، ما في كرسي زيادة 😂');
+        return bot.sendMessage(chatId, 'الفريق اكتمل بخمسة لاعبين 😂');
     }
 
     team.players.push({
@@ -264,8 +232,7 @@ bot.onText(/^\/join(?:\s+(.+))?$/, (msg, match) => {
 
     bot.sendMessage(
         chatId,
-        `❤️ يا سلام! انضممت لفريق ${team.name}.\n` +
-        `العدد الحالي: ${team.players.length}/5`
+        `❤️ انضممت لفريق ${team.name}!\nالعدد الحالي: ${team.players.length}/5`
     );
 });
 
@@ -275,26 +242,16 @@ bot.onText(/^\/leave$/, msg => {
     const t = getTournament(chatId);
 
     if (!t) return bot.sendMessage(chatId, 'ما في بطولة حالياً.');
-
-    if (t.started) {
-        return bot.sendMessage(chatId, 'ما ممكن تغير فريقك بعد بداية الدوري.');
-    }
+    if (t.started) return bot.sendMessage(chatId, 'ما ممكن تغير فريقك بعد بداية الدوري.');
 
     const team = playerTeam(t, msg.from.id);
-
-    if (!team) {
-        return bot.sendMessage(chatId, 'إنت ما مسجل في أي فريق.');
-    }
+    if (!team) return bot.sendMessage(chatId, 'إنت ما مسجل في أي فريق.');
 
     team.players = team.players.filter(p => p.id !== msg.from.id);
 
     if (team.players.length === 0) {
         t.teams = t.teams.filter(x => x.id !== team.id);
-        bot.sendMessage(chatId, `تم حذف فريق ${team.name} لأنه بقى بدون لاعبين.`);
-        return;
-    }
-
-    if (team.captain === msg.from.id) {
+    } else if (team.captain === msg.from.id) {
         team.captain = team.players[0].id;
     }
 
@@ -303,53 +260,37 @@ bot.onText(/^\/leave$/, msg => {
 
 // استقبال صورة الفريق
 bot.on('photo', msg => {
-    const chatId = msg.chat.id;
-    const t = getTournament(chatId);
-
+    const t = getTournament(msg.chat.id);
     if (!t) return;
 
     const team = t.teams.find(
         x => x.captain === msg.from.id && x.waitingForPhoto
     );
-
     if (!team) return;
 
-    const photos = msg.photo;
-    team.photo = photos[photos.length - 1].file_id;
+    team.photo = msg.photo[msg.photo.length - 1].file_id;
     team.waitingForPhoto = false;
 
-    bot.sendMessage(
-        chatId,
-        `😍 يا سلام! اعتمدت صورة فريق ${team.name}!\n` +
-        'بقى عندكم شعار رسمي، النجومية قربت 😂❤️'
-    );
+    bot.sendMessage(msg.chat.id, `😍 اعتمدت صورة فريق ${team.name}!`);
 });
 
-// عرض الفرق وصورها
+// عرض الفرق
 bot.onText(/^\/teams$/, async msg => {
-    const chatId = msg.chat.id;
-    const t = getTournament(chatId);
+    const t = getTournament(msg.chat.id);
 
     if (!t || t.teams.length === 0) {
-        return bot.sendMessage(chatId, 'لسه ما في فرق مسجلة.');
+        return bot.sendMessage(msg.chat.id, 'لسه ما في فرق مسجلة.');
     }
 
     for (const team of t.teams) {
         const caption =
             `⚽ ${team.name}\n` +
-            `👥 اللاعبين: ${team.players.length}/5\n` +
-            `👑 القائد: ${team.players.find(p => p.id === team.captain)?.name || 'غير معروف'}`;
+            `👥 اللاعبين: ${team.players.length}/5`;
 
-        try {
-            if (team.photo) {
-                await bot.sendPhoto(chatId, team.photo, {
-                    caption
-                });
-            } else {
-                await bot.sendMessage(chatId, caption + '\n📸 الصورة لسه ما وصلت.');
-            }
-        } catch (error) {
-            await bot.sendMessage(chatId, caption);
+        if (team.photo) {
+            await bot.sendPhoto(msg.chat.id, team.photo, { caption });
+        } else {
+            await bot.sendMessage(msg.chat.id, caption + '\n📸 الصورة لسه ما وصلت.');
         }
     }
 });
@@ -357,9 +298,8 @@ bot.onText(/^\/teams$/, async msg => {
 // عرض اللاعبين
 bot.onText(/^\/players$/, msg => {
     const t = getTournament(msg.chat.id);
-
     if (!t || t.teams.length === 0) {
-        return bot.sendMessage(msg.chat.id, 'ما في لاعبين مسجلين لسه.');
+        return bot.sendMessage(msg.chat.id, 'ما في لاعبين مسجلين.');
     }
 
     const text = t.teams.map(team =>
@@ -372,50 +312,37 @@ bot.onText(/^\/players$/, msg => {
 
 // إنشاء جدول الدوري
 bot.onText(/^\/schedule$/, msg => {
-    const chatId = msg.chat.id;
-    const t = getTournament(chatId);
+    const t = getTournament(msg.chat.id);
 
     if (!isOwner(t, msg.from.id)) {
-        return bot.sendMessage(chatId, 'إنشاء الجدول من اختصاص صاحب البطولة 😎');
+        return bot.sendMessage(msg.chat.id, 'إنشاء الجدول لصاحب البطولة بس 😎');
     }
-
-    if (t.started) {
-        return bot.sendMessage(chatId, 'الجدول اتعمل خلاص.');
-    }
-
+    if (t.started) return bot.sendMessage(msg.chat.id, 'الجدول اتعمل خلاص.');
     if (t.teams.length < 2) {
-        return bot.sendMessage(chatId, 'لازم فريقين على الأقل.');
+        return bot.sendMessage(msg.chat.id, 'لازم فريقين على الأقل.');
     }
 
     const incomplete = t.teams.filter(team => team.players.length !== 5);
-
     if (incomplete.length) {
         const list = incomplete.map(
             team => `${team.name}: ${team.players.length}/5`
         ).join('\n');
 
-        return bot.sendMessage(
-            chatId,
-            'الفرق دي لسه ناقصة لاعبين:\n\n' + list
-        );
+        return bot.sendMessage(msg.chat.id, 'الفرق دي لسه ناقصة:\n' + list);
     }
 
     t.matches = createSchedule(t.teams);
     t.started = true;
 
     bot.sendMessage(
-        chatId,
-        `🔥 بدأ الدوري يا أبطال!\n` +
-        `عدد الفرق: ${t.teams.length}\n` +
-        `عدد المباريات: ${t.matches.length}\n\n` +
-        'اكتبوا /matches لمشاهدة الجدول.'
+        msg.chat.id,
+        `🔥 بدأ الدوري!\nعدد الفرق: ${t.teams.length}\nعدد المباريات: ${t.matches.length}\nاكتب /matches لمشاهدة الجدول.`
     );
 });
 
 // عرض المباريات
 bot.onText(/^\/matches$/, msg => {
     const t = getTournament(msg.chat.id);
-
     if (!t || t.matches.length === 0) {
         return bot.sendMessage(msg.chat.id, 'الجدول لسه ما اتعمل.');
     }
@@ -424,57 +351,46 @@ bot.onText(/^\/matches$/, msg => {
         `${m.number}. ${teamName(t, m.home)} × ${teamName(t, m.away)}\n` +
         (m.played
             ? `النتيجة: ${m.homeScore} - ${m.awayScore}`
-            : 'الحالة: لم تلعب بعد')
+            : 'لم تلعب بعد')
     ).join('\n\n');
 
     bot.sendMessage(msg.chat.id, `📅 جدول المباريات\n\n${text}`);
 });
 
-// تسجيل نتيجة مباراة
+// تسجيل نتيجة
 bot.onText(/^\/result\s+(\d+)\s+(\d+)\s+(\d+)$/, (msg, match) => {
-    const chatId = msg.chat.id;
-    const t = getTournament(chatId);
+    const t = getTournament(msg.chat.id);
 
     if (!isOwner(t, msg.from.id)) {
-        return bot.sendMessage(chatId, 'تسجيل النتائج لصاحب البطولة بس.');
+        return bot.sendMessage(msg.chat.id, 'تسجيل النتائج لصاحب البطولة بس.');
     }
-
-    if (!t.started) {
-        return bot.sendMessage(chatId, 'اعملوا الجدول أولاً.');
-    }
+    if (!t.started) return bot.sendMessage(msg.chat.id, 'اعملوا الجدول أولاً.');
 
     const number = Number(match[1]);
     const score1 = Number(match[2]);
     const score2 = Number(match[3]);
 
     const game = t.matches.find(m => m.number === number);
-
-    if (!game) {
-        return bot.sendMessage(chatId, 'رقم المباراة غير موجود.');
-    }
+    if (!game) return bot.sendMessage(msg.chat.id, 'رقم المباراة غير موجود.');
 
     game.homeScore = score1;
     game.awayScore = score2;
     game.played = true;
 
     bot.sendMessage(
-        chatId,
-        `✅ سجلت النتيجة!\n` +
-        `${teamName(t, game.home)} ${score1} - ${score2} ${teamName(t, game.away)}\n\n` +
-        'شوفي /table عشان الترتيب.'
+        msg.chat.id,
+        `✅ سجلت النتيجة!\n${teamName(t, game.home)} ${score1} - ${score2} ${teamName(t, game.away)}`
     );
 });
 
 // جدول النقاط
 bot.onText(/^\/table$/, msg => {
     const t = getTournament(msg.chat.id);
-
     if (!t || t.teams.length === 0) {
         return bot.sendMessage(msg.chat.id, 'ما في بطولة حالياً.');
     }
 
     const rows = standings(t);
-
     const text = rows.map((x, i) =>
         `${i + 1}. ${x.name}\n` +
         `لعب: ${x.played} | فوز: ${x.wins} | تعادل: ${x.draws} | خسارة: ${x.losses}\n` +
@@ -487,38 +403,29 @@ bot.onText(/^\/table$/, msg => {
 
 // تصفير البطولة
 bot.onText(/^\/reset$/, msg => {
-    const chatId = msg.chat.id;
-    const t = getTournament(chatId);
+    const t = getTournament(msg.chat.id);
 
     if (!isOwner(t, msg.from.id)) {
-        return bot.sendMessage(chatId, 'التصفير لصاحب البطولة فقط.');
+        return bot.sendMessage(msg.chat.id, 'التصفير لصاحب البطولة فقط.');
     }
 
-    delete tournaments[chatId];
-
-    bot.sendMessage(
-        chatId,
-        '♻️ صفّرت البطولة يا أبطال!\nمستعدة لبطولة جديدة متى ما دايرين ❤️'
-    );
+    delete tournaments[msg.chat.id];
+    bot.sendMessage(msg.chat.id, '♻️ صفّرت البطولة! جاهزة لبطولة جديدة ❤️');
 });
 
-// ردود بلانا السودانية
+// ردود بلانا
 const replies = [
     'يا زول إنت داخل تلعب ولا جاي تتفرج؟ 😂',
-    'يا سلام عليكم، الهمة دي عاجباني شديد ❤️',
+    'يا سلام عليكم، الهمة دي عاجباني ❤️',
     'بالراحة يا جماعة، أنا متابعة كل حاجة 😂',
     'الليلة شكلها منافسة نار 🔥',
     'ياخ ورونا اللعب التقيل!',
-    'أها يا أبطال، ما دايرة أشوف نوم في الملعب 😎',
     'الخسران يعزم الشاي بعد المباراة ☕😂',
-    'أنا مبسوطة بالحماس ده شديد ❤️',
-    'يا جماعة اللعب النظيف، ما دايرة مشاكل في فريقي 😂',
-    'أها يا كابتن، ورينا شطارتك!'
+    'أنا مبسوطة بالحماس ده شديد ❤️'
 ];
 
 bot.on('message', msg => {
-    if (!msg.text || msg.text.startsWith('/')) return;
-    if (msg.photo) return;
+    if (!msg.text || msg.text.startsWith('/') || msg.photo) return;
 
     if (Math.random() < 0.20) {
         const reply = replies[Math.floor(Math.random() * replies.length)];
